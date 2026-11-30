@@ -23,6 +23,7 @@ RUN apt-get update \
       calibre \
       fonts-dejavu-core \
       fonts-liberation \
+      libzstd1 \
       libreoffice-calc \
       libreoffice-draw \
       libreoffice-impress \

@@ -452,7 +452,10 @@ async function stageResult(blob, filename, contentType) {
   review.hidden = false;
   previewImage.hidden = true;
   previewImage.removeAttribute("src");
+  const [filenameStem, extension] = filenameParts(filename);
   document.querySelector("#result-filename").textContent = filename;
+  document.querySelector("#result-filename-input").value = filenameStem;
+  document.querySelector("#result-filename-extension").textContent = extension;
   document.querySelector("#result-file-metadata").textContent =
     `${pendingResult.contentType} · ${formatFileSize(blob.size)}`;
   document.querySelector("#result-created-at").textContent =
@@ -515,7 +518,17 @@ function clearPendingResult() {
 
 function downloadPendingResult() {
   if (!pendingResult) return;
-  const { blob, filename } = pendingResult;
+  const { blob, filename: originalFilename } = pendingResult;
+  let filename;
+  try {
+    filename = makeDownloadFilename(
+      document.querySelector("#result-filename-input").value,
+      originalFilename,
+    );
+  } catch (error) {
+    setStatus(error.message, true);
+    return;
+  }
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
@@ -2372,6 +2385,26 @@ function formatFileSize(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+function filenameParts(filename) {
+  const safeName = filename.split(/[\\/]/).pop() || "download";
+  const dot = safeName.lastIndexOf(".");
+  return dot > 0
+    ? [safeName.slice(0, dot), safeName.slice(dot)]
+    : [safeName, ""];
+}
+
+function makeDownloadFilename(stem, originalFilename) {
+  const [_, extension] = filenameParts(originalFilename);
+  const safeStem = String(stem ?? "")
+    .trim()
+    .replace(/[<>:"/\\|?*\u0000-\u001f]/g, "_")
+    .replace(/[. ]+$/g, "");
+  if (!safeStem || safeStem === "." || safeStem === "..") {
+    throw new Error("Enter a valid file name before downloading.");
+  }
+  return `${safeStem}${extension}`;
+}
+
 function createFileItem(file, index, isStored) {
   const item = document.createElement("li");
   item.className = "file-item";
@@ -2718,14 +2751,36 @@ function renderWorkHistory(items) {
   for (const saved of items) {
     const item = document.createElement("li");
     item.className = "work-history-item";
-    const name = document.createElement("span");
+    const name = document.createElement(
+      saved.media_type === "application/pdf" ? "a" : "span",
+    );
     name.className = "work-history-name";
     name.textContent = saved.filename;
     name.title = saved.filename;
+    if (saved.media_type === "application/pdf") {
+      name.href = `/api/work-history/${encodeURIComponent(saved.id)}/download?inline=true`;
+      name.target = "_blank";
+      name.rel = "noopener";
+      name.title = `Open ${saved.filename} in a new tab`;
+    }
     const meta = document.createElement("span");
     meta.className = "work-history-meta";
     const operation = saved.operation.replaceAll("_", " ");
     meta.textContent = `${operation} · ${formatFileSize(saved.size_bytes)} · ${new Date(saved.created_at).toLocaleDateString()}`;
+    const [savedStem, savedExtension] = filenameParts(saved.filename);
+    const rename = document.createElement("div");
+    rename.className = "work-history-rename";
+    const renameInput = document.createElement("input");
+    renameInput.className = "work-history-filename";
+    renameInput.type = "text";
+    renameInput.maxLength = 180;
+    renameInput.value = savedStem;
+    renameInput.dataset.savedFilename = String(saved.id);
+    renameInput.setAttribute("aria-label", `Download name for ${saved.filename}`);
+    const extension = document.createElement("span");
+    extension.className = "work-history-extension";
+    extension.textContent = savedExtension;
+    rename.append(renameInput, extension);
     const actions = document.createElement("div");
     actions.className = "work-history-actions";
     const download = document.createElement("button");
@@ -2740,7 +2795,7 @@ function renderWorkHistory(items) {
     remove.setAttribute("aria-label", `Delete ${saved.filename} from past work`);
     remove.textContent = "Delete";
     actions.append(download, remove);
-    item.append(name, meta, actions);
+    item.append(name, meta, rename, actions);
     list.append(item);
   }
 }
@@ -2751,7 +2806,7 @@ async function loadWorkHistory() {
   renderWorkHistory(await response.json());
 }
 
-async function downloadSavedWork(workId) {
+async function downloadSavedWork(workId, requestedFilename) {
   const response = await fetch(`/api/work-history/${encodeURIComponent(workId)}/download`);
   if (!response.ok) {
     const detail = await response.json().catch(() => ({}));
@@ -2761,9 +2816,12 @@ async function downloadSavedWork(workId) {
   const disposition = response.headers.get("content-disposition") || "";
   const encodedName = disposition.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
   const fallbackName = disposition.match(/filename="([^"]+)"/i)?.[1];
-  const filename = encodedName
+  const originalFilename = encodedName
     ? decodeURIComponent(encodedName)
     : fallbackName || "saved-work";
+  const filename = requestedFilename !== undefined
+    ? makeDownloadFilename(requestedFilename, originalFilename)
+    : originalFilename;
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
@@ -2955,7 +3013,13 @@ document.querySelector("#work-history-list").addEventListener("click", async (ev
   if (button) {
     button.disabled = true;
     try {
-      await downloadSavedWork(button.dataset.downloadSavedWork);
+      const filenameField = button
+        .closest(".work-history-item")
+        ?.querySelector("[data-saved-filename]");
+      await downloadSavedWork(
+        button.dataset.downloadSavedWork,
+        filenameField?.value,
+      );
     } catch (error) {
       setStatus(error.message || "Could not download saved work.", true);
     } finally {

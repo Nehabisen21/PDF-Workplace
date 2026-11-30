@@ -258,7 +258,12 @@ kbd { padding: 2px 5px; border: 1px solid var(--line); border-radius: 4px; backg
 .work-history-list { display: grid; gap: 7px; max-height: 32vh; overflow-y: auto; margin: 8px 0 0; padding: 0; list-style: none; }
 .work-history-item { min-width: 0; padding: 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface-alt); }
 .work-history-name { display: block; overflow: hidden; color: var(--field-label); font-size: 10px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.work-history-name[href] { text-decoration: none; }
+.work-history-name[href]:hover { color: var(--accent); text-decoration: underline; }
 .work-history-meta { display: block; margin-top: 3px; color: var(--subtle); font-size: 9px; }
+.work-history-rename { display: flex; min-width: 0; gap: 2px; align-items: center; margin-top: 7px; }
+.work-history-filename { width: 100%; min-width: 0; padding: 5px 6px; border: 1px solid var(--line); border-radius: 5px; background: var(--control); color: var(--field-label); font: inherit; font-size: 9px; }
+.work-history-extension { flex: 0 0 auto; color: var(--muted); font-size: 9px; }
 .work-history-actions { display: flex; gap: 5px; margin-top: 6px; }
 .work-history-download, .work-history-delete { min-width: 0; flex: 1; padding: 5px 4px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface-raised); color: var(--accent); font-size: 9px; text-align: center; cursor: pointer; }
 .work-history-download:hover { border-color: var(--accent); background: var(--accent-soft); }
@@ -297,6 +302,10 @@ kbd { padding: 2px 5px; border: 1px solid var(--line); border-radius: 4px; backg
 .result-file-details { min-width: 0; }
 .result-file-details h3 { margin: 0 0 8px; overflow-wrap: anywhere; color: var(--ink); font-size: 12px; }
 .result-file-details p { margin: 4px 0; color: var(--muted); font-size: 10px; }
+.result-rename { margin-top: 12px; }
+.filename-controls { display: flex; min-width: 0; gap: 3px; align-items: center; }
+.filename-controls .text-field { min-width: 0; flex: 1; }
+.filename-extension { flex: 0 0 auto; color: var(--muted); font-size: 11px; }
 .result-undo-note { margin: 10px 0 0; }
 .result-review-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 .operation-heading { display: flex; gap: 11px; align-items: center; margin-bottom: 14px; }

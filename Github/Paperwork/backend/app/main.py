@@ -1217,7 +1217,10 @@ def work_history(
 
 @app.get("/api/work-history/{work_id}/download")
 def download_saved_work(
-    work_id: int, user: User = Depends(_current_user), db: Session = Depends(get_db)
+    work_id: int,
+    inline: bool = Query(default=False),
+    user: User = Depends(_current_user),
+    db: Session = Depends(get_db),
 ) -> Response:
     item = db.query(SavedWork).filter_by(id=work_id, user_id=user.id).one_or_none()
     if item is None:
@@ -1230,11 +1233,12 @@ def download_saved_work(
             status_code=500, detail="Saved work could not be decrypted; verify the storage key."
         ) from exc
     encoded_name = quote(item.filename, safe="")
+    disposition = "inline" if inline and item.media_type == "application/pdf" else "attachment"
     return Response(
         content=content,
         media_type=item.media_type,
         headers={
-            "Content-Disposition": f"attachment; filename*=UTF-8''{encoded_name}",
+            "Content-Disposition": f"{disposition}; filename*=UTF-8''{encoded_name}",
             "X-Content-Type-Options": "nosniff",
             "Cache-Control": "private, no-store",
         },
