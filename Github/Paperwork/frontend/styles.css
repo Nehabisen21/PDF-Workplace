@@ -138,7 +138,7 @@ button { color: inherit; }
 }
 .brand-area { min-width: 0; display: flex; align-items: center; gap: 9px; }
 .brand { display: inline-flex; align-items: center; gap: 10px; width: fit-content; color: var(--ink); text-decoration: none; font-size: 17px; font-weight: 700; letter-spacing: -.3px; white-space: nowrap; }
-.brand-logo { width: 82px; height: 40px; display: block; padding: 3px 6px; object-fit: contain; filter: invert(1); }
+.brand-logo { width: 82px; height: 40px; display: block; padding: 3px 6px; border-radius: 5px; background: #fff; object-fit: contain; }
 .theme-picker-button { width: 31px; height: 31px; flex: 0 0 31px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-raised); color: var(--accent); font-size: 17px; cursor: pointer; }
 .theme-picker-button:hover { border-color: var(--accent); background: var(--accent-soft); }
 .search-box { height: 36px; display: flex; align-items: center; gap: 9px; padding: 0 11px; border: 1px solid var(--line); border-radius: 8px; background: var(--control); color: var(--subtle); }
