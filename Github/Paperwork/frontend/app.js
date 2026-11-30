@@ -2710,6 +2710,68 @@ function renderJobs(jobs) {
   }
 }
 
+function renderWorkHistory(items) {
+  const list = document.querySelector("#work-history-list");
+  const empty = document.querySelector("#work-history-empty");
+  list.replaceChildren();
+  empty.hidden = items.length > 0;
+  for (const saved of items) {
+    const item = document.createElement("li");
+    item.className = "work-history-item";
+    const name = document.createElement("span");
+    name.className = "work-history-name";
+    name.textContent = saved.filename;
+    name.title = saved.filename;
+    const meta = document.createElement("span");
+    meta.className = "work-history-meta";
+    const operation = saved.operation.replaceAll("_", " ");
+    meta.textContent = `${operation} · ${formatFileSize(saved.size_bytes)} · ${new Date(saved.created_at).toLocaleDateString()}`;
+    const actions = document.createElement("div");
+    actions.className = "work-history-actions";
+    const download = document.createElement("button");
+    download.className = "work-history-download";
+    download.type = "button";
+    download.dataset.downloadSavedWork = String(saved.id);
+    download.textContent = "Download";
+    const remove = document.createElement("button");
+    remove.className = "work-history-delete";
+    remove.type = "button";
+    remove.dataset.deleteSavedWork = String(saved.id);
+    remove.setAttribute("aria-label", `Delete ${saved.filename} from past work`);
+    remove.textContent = "Delete";
+    actions.append(download, remove);
+    item.append(name, meta, actions);
+    list.append(item);
+  }
+}
+
+async function loadWorkHistory() {
+  const response = await fetch("/api/work-history");
+  if (!response.ok) throw new Error("Could not load your past work.");
+  renderWorkHistory(await response.json());
+}
+
+async function downloadSavedWork(workId) {
+  const response = await fetch(`/api/work-history/${encodeURIComponent(workId)}/download`);
+  if (!response.ok) {
+    const detail = await response.json().catch(() => ({}));
+    throw new Error(detail.detail || "Could not download this saved file.");
+  }
+  const blob = await response.blob();
+  const disposition = response.headers.get("content-disposition") || "";
+  const encodedName = disposition.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
+  const fallbackName = disposition.match(/filename="([^"]+)"/i)?.[1];
+  const filename = encodedName
+    ? decodeURIComponent(encodedName)
+    : fallbackName || "saved-work";
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+}
+
 async function loadAccount() {
   const response = await fetch("/api/me");
   if (response.status === 401 || response.status === 403) {
@@ -2758,6 +2820,7 @@ async function loadAccount() {
   const jobsResponse = await fetch("/api/jobs");
   if (!jobsResponse.ok) throw new Error("Could not load recent activity.");
   renderJobs(await jobsResponse.json());
+  await loadWorkHistory();
 }
 
 function closeAccountMenu() {
@@ -2884,6 +2947,36 @@ document.querySelector("#library-list").addEventListener("click", (event) => {
       )
       .then(() => loadFolders())
       .catch((error) => setStatus(error.message || "Could not remove the PDF.", true));
+  }
+});
+
+document.querySelector("#work-history-list").addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-download-saved-work]");
+  if (button) {
+    button.disabled = true;
+    try {
+      await downloadSavedWork(button.dataset.downloadSavedWork);
+    } catch (error) {
+      setStatus(error.message || "Could not download saved work.", true);
+    } finally {
+      button.disabled = false;
+    }
+    return;
+  }
+  const remove = event.target.closest("[data-delete-saved-work]");
+  if (!remove || !window.confirm("Delete this saved file from your past work? This cannot be undone.")) return;
+  remove.disabled = true;
+  try {
+    const response = await fetch(`/api/work-history/${encodeURIComponent(remove.dataset.deleteSavedWork)}`, {
+      method: "DELETE",
+    });
+    if (!response.ok) return await showRequestError(response, "Could not delete saved work.");
+    await loadWorkHistory();
+    setStatus("Saved file deleted.");
+  } catch (error) {
+    setStatus(error.message || "Could not delete saved work.", true);
+  } finally {
+    remove.disabled = false;
   }
 });
 
@@ -3278,6 +3371,7 @@ form.addEventListener("submit", async (event) => {
     }
     const jobsResponse = await fetch("/api/jobs");
     if (jobsResponse.ok) renderJobs(await jobsResponse.json());
+    await loadWorkHistory();
   } catch (error) {
     setStatus(error.message || "Something went wrong.", true);
   } finally {

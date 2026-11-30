@@ -126,6 +126,23 @@ class StoredDocument(Base):
     folder: Mapped[Folder] = relationship(back_populates="documents")
 
 
+class SavedWork(Base):
+    __tablename__ = "saved_work"
+    __table_args__ = (Index("ix_saved_work_user_created", "user_id", "created_at"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    operation: Mapped[str] = mapped_column(String(64), nullable=False)
+    filename: Mapped[str] = mapped_column(String(255), nullable=False)
+    media_type: Mapped[str] = mapped_column(String(128), nullable=False)
+    size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    encrypted_content: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
+    )
+    user: Mapped[User] = relationship()
+
+
 class SavedSignature(Base):
     __tablename__ = "saved_signatures"
     __table_args__ = (Index("ix_saved_signatures_user_name", "user_id", "name", unique=True),)

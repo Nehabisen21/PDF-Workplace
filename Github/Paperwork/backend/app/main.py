@@ -35,7 +35,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from .db import Base, engine, get_db
 from .conversions import convert_documents
-from .models import Folder, Invitation, Job, SavedSignature, StoredDocument, Team, User
+from .models import Folder, Invitation, Job, SavedSignature, SavedWork, StoredDocument, Team, User
 from .pdf_ops import (
     MAX_PDF_PAGES,
     MAX_RENDERED_PIXELS,
@@ -473,10 +473,43 @@ def _document_json(document: StoredDocument) -> dict[str, int | str]:
 
 def _storage_usage(db: Session, user_id: int) -> tuple[int, int]:
     query = db.query(StoredDocument).join(Folder).filter(Folder.user_id == user_id)
-    total_bytes = db.query(func.coalesce(func.sum(StoredDocument.size_bytes), 0)).join(
+    document_bytes = db.query(func.coalesce(func.sum(StoredDocument.size_bytes), 0)).join(
         Folder
     ).filter(Folder.user_id == user_id).scalar()
-    return int(total_bytes or 0), int(query.count())
+    work_bytes = db.query(func.coalesce(func.sum(SavedWork.size_bytes), 0)).filter(
+        SavedWork.user_id == user_id
+    ).scalar()
+    work_count = db.query(func.count(SavedWork.id)).filter(SavedWork.user_id == user_id).scalar()
+    return int(document_bytes or 0) + int(work_bytes or 0), int(query.count()) + int(work_count or 0)
+
+
+def _save_work(
+    db: Session, user: User, operation: str, filename: str, content: bytes, media_type: str
+) -> SavedWork:
+    """Persist a user's completed output encrypted, under their own account."""
+    cipher = _storage_cipher()
+    db.query(User).filter_by(id=user.id).with_for_update().one()
+    existing_bytes, _ = _storage_usage(db, user.id)
+    if existing_bytes + len(content) > MAX_STORAGE_BYTES_PER_USER:
+        raise HTTPException(
+            status_code=413,
+            detail="Your encrypted storage quota is full. Remove older saved work or ask your administrator to increase it.",
+        )
+    safe_name = (filename or "pdf-workplace-output.bin").replace("\\", "/").rsplit("/", 1)[-1]
+    safe_name = re.sub(r"[\x00-\x1f\x7f]", "", safe_name).strip() or "pdf-workplace-output.bin"
+    if len(safe_name) > 255:
+        stem, suffix = Path(safe_name).stem, Path(safe_name).suffix
+        safe_name = f"{stem[:255 - len(suffix)]}{suffix}"
+    work = SavedWork(
+        user_id=user.id,
+        operation=operation[:64],
+        filename=safe_name,
+        media_type=media_type[:128],
+        size_bytes=len(content),
+        encrypted_content=cipher.encrypt(content),
+    )
+    db.add(work)
+    return work
 
 
 @app.get("/healthz")
@@ -1159,6 +1192,66 @@ def recent_jobs(
     ]
 
 
+@app.get("/api/work-history")
+def work_history(
+    user: User = Depends(_current_user), db: Session = Depends(get_db)
+) -> list[dict[str, int | str]]:
+    records = (
+        db.query(SavedWork)
+        .filter(SavedWork.user_id == user.id)
+        .order_by(SavedWork.created_at.desc(), SavedWork.id.desc())
+        .all()
+    )
+    return [
+        {
+            "id": item.id,
+            "operation": item.operation,
+            "filename": item.filename,
+            "media_type": item.media_type,
+            "size_bytes": item.size_bytes,
+            "created_at": item.created_at.astimezone(timezone.utc).isoformat(),
+        }
+        for item in records
+    ]
+
+
+@app.get("/api/work-history/{work_id}/download")
+def download_saved_work(
+    work_id: int, user: User = Depends(_current_user), db: Session = Depends(get_db)
+) -> Response:
+    item = db.query(SavedWork).filter_by(id=work_id, user_id=user.id).one_or_none()
+    if item is None:
+        raise HTTPException(status_code=404, detail="Saved work not found.")
+    try:
+        content = _storage_cipher().decrypt(item.encrypted_content)
+    except InvalidToken as exc:
+        logger.error("Saved work decryption failed user_id=%s work_id=%s", user.id, item.id)
+        raise HTTPException(
+            status_code=500, detail="Saved work could not be decrypted; verify the storage key."
+        ) from exc
+    encoded_name = quote(item.filename, safe="")
+    return Response(
+        content=content,
+        media_type=item.media_type,
+        headers={
+            "Content-Disposition": f"attachment; filename*=UTF-8''{encoded_name}",
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "private, no-store",
+        },
+    )
+
+
+@app.delete("/api/work-history/{work_id}", status_code=204)
+def delete_saved_work(
+    work_id: int, user: User = Depends(_current_user), db: Session = Depends(get_db)
+) -> None:
+    item = db.query(SavedWork).filter_by(id=work_id, user_id=user.id).one_or_none()
+    if item is None:
+        raise HTTPException(status_code=404, detail="Saved work not found.")
+    db.delete(item)
+    db.commit()
+
+
 @app.get("/api/usage")
 def usage_summary(
     user: User = Depends(_current_user), db: Session = Depends(get_db)
@@ -1170,17 +1263,24 @@ def usage_summary(
         func.count(StoredDocument.id),
         func.coalesce(func.sum(StoredDocument.size_bytes), 0),
     ).join(Folder)
+    work_query = db.query(
+        func.count(SavedWork.id),
+        func.coalesce(func.sum(SavedWork.size_bytes), 0),
+    )
     if not is_admin:
         job_query = job_query.filter(Job.user_id == user.id)
         folder_query = folder_query.filter(Folder.user_id == user.id)
         document_query = document_query.filter(Folder.user_id == user.id)
+        work_query = work_query.filter(SavedWork.user_id == user.id)
     document_count, stored_bytes = document_query.one()
+    saved_work_count, saved_work_bytes = work_query.one()
     return {
         "scope": "organization" if is_admin else "personal",
         "completed_operations": job_query.scalar() or 0,
         "folders": folder_query.scalar() or 0,
         "stored_pdfs": document_count or 0,
-        "stored_bytes": stored_bytes or 0,
+        "saved_work_items": saved_work_count or 0,
+        "stored_bytes": (stored_bytes or 0) + (saved_work_bytes or 0),
         "active_users": db.query(func.count(User.id)).filter(User.is_active.is_(True)).scalar()
         if is_admin
         else None,
@@ -1596,6 +1696,7 @@ async def process_folder(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
+    _save_work(db, user, f"folder_{operation}", output_name, content, media_type)
     db.add(Job(user_id=user.id, operation=f"folder_{operation}", input_count=len(documents), output_name=output_name))
     db.commit()
     logger.info(
@@ -1760,6 +1861,8 @@ async def process(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
+    media_type = mimetypes.guess_type(output_name)[0] or "application/octet-stream"
+    _save_work(db, user, operation, output_name, content, media_type)
     db.add(Job(user_id=user.id, operation=operation, input_count=len(files), output_name=output_name))
     db.commit()
     logger.info(
@@ -1772,7 +1875,7 @@ async def process(
     )
     return Response(
         content=content,
-        media_type=mimetypes.guess_type(output_name)[0] or "application/octet-stream",
+        media_type=media_type,
         headers={"Content-Disposition": f'attachment; filename="{output_name}"'},
     )
 
@@ -1943,6 +2046,7 @@ async def sign_personal(
             if make_default:
                 _clear_signature_default(db, user.id)
             saved_signature.is_default = make_default
+        _save_work(db, user, "personal_signature", output_name, content, "application/pdf")
         db.add(Job(user_id=user.id, operation="personal_signature", input_count=1, output_name=output_name))
         db.commit()
     except IntegrityError as exc:
@@ -1998,6 +2102,7 @@ async def sign_digital(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     output_name = "signed-digital.pdf"
+    _save_work(db, user, "digital_signature", output_name, content, "application/pdf")
     db.add(Job(user_id=user.id, operation="digital_signature", input_count=1, output_name=output_name))
     db.commit()
     logger.info(

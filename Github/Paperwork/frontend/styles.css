@@ -250,6 +250,20 @@ kbd { padding: 2px 5px; border: 1px solid var(--line); border-radius: 4px; backg
 .file-name { display: block; overflow: hidden; color: var(--field-label); font-size: 10px; text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }
 .file-name:hover { color: var(--accent); }
 .file-size { margin-top: 3px; color: var(--subtle); font-size: 9px; }
+.past-work { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; }
+.past-work-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.past-work-heading h3 { margin: 0; color: var(--ink); font-size: 12px; font-weight: 650; }
+.past-work-heading .eyebrow { font-size: 8px; }
+.work-history-empty { margin: 9px 0; color: var(--muted); font-size: 10px; line-height: 1.5; }
+.work-history-list { display: grid; gap: 7px; max-height: 32vh; overflow-y: auto; margin: 8px 0 0; padding: 0; list-style: none; }
+.work-history-item { min-width: 0; padding: 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface-alt); }
+.work-history-name { display: block; overflow: hidden; color: var(--field-label); font-size: 10px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.work-history-meta { display: block; margin-top: 3px; color: var(--subtle); font-size: 9px; }
+.work-history-actions { display: flex; gap: 5px; margin-top: 6px; }
+.work-history-download, .work-history-delete { min-width: 0; flex: 1; padding: 5px 4px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface-raised); color: var(--accent); font-size: 9px; text-align: center; cursor: pointer; }
+.work-history-download:hover { border-color: var(--accent); background: var(--accent-soft); }
+.work-history-delete { color: var(--muted); }
+.work-history-delete:hover { border-color: var(--danger); color: var(--danger); }
 .remove-file { width: 22px; height: 22px; flex: 0 0 22px; border: 0; border-radius: 5px; background: transparent; color: var(--subtle); cursor: pointer; }
 .remove-file:hover { background: var(--file-tint); color: var(--file-accent); }
 .library-note { display: flex; gap: 8px; align-items: flex-start; margin-top: auto; padding: 11px 9px; border-radius: 8px; background: var(--surface-raised); color: var(--muted); font-size: 9px; line-height: 1.5; }
