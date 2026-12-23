@@ -138,7 +138,7 @@ button { color: inherit; }
 }
 .brand-area { min-width: 0; display: flex; align-items: center; gap: 9px; }
 .brand { display: inline-flex; align-items: center; gap: 10px; width: fit-content; color: var(--ink); text-decoration: none; font-size: 17px; font-weight: 700; letter-spacing: -.3px; white-space: nowrap; }
-.brand-logo { width: 82px; height: 40px; display: block; padding: 3px 6px; border-radius: 5px; background: #fff; object-fit: contain; }
+.brand-logo { width: 112px; height: 52px; display: block; padding: 4px 7px; border-radius: 5px; background: #102c59; object-fit: contain; }
 .theme-picker-button { width: 31px; height: 31px; flex: 0 0 31px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-raised); color: var(--accent); font-size: 17px; cursor: pointer; }
 .theme-picker-button:hover { border-color: var(--accent); background: var(--accent-soft); }
 .search-box { height: 36px; display: flex; align-items: center; gap: 9px; padding: 0 11px; border: 1px solid var(--line); border-radius: 8px; background: var(--control); color: var(--subtle); }
@@ -455,7 +455,7 @@ kbd { padding: 2px 5px; border: 1px solid var(--line); border-radius: 4px; backg
 }
 @media (max-width: 860px) {
   .app-shell { grid-template-columns: 48px minmax(0, 1fr); }
-  .brand-logo { width: 62px; height: 32px; padding: 2px 4px; }
+  .brand-logo { width: 94px; height: 44px; padding: 3px 5px; }
   .nav-rail { grid-column: 1; grid-row: 1 / span 3; }
   .library-panel { grid-column: 2; grid-row: 1; min-height: 210px; border-right: 0; border-bottom: 1px solid var(--line); }
   .library-note { margin-top: 12px; }
@@ -470,7 +470,7 @@ kbd { padding: 2px 5px; border: 1px solid var(--line); border-radius: 4px; backg
   body { min-width: 320px; }
   .topbar { height: 58px; grid-template-columns: auto 1fr auto; gap: 8px; padding: 0 10px; }
   .brand { gap: 6px; font-size: 14px; }
-  .brand-logo { width: 62px; height: 32px; padding: 2px 4px; }
+  .brand-logo { width: 88px; height: 42px; padding: 3px 4px; }
   .search-box { height: 32px; padding: 0 7px; }
   .search-box input { font-size: 10px; }
   .search-box kbd { display: none; }
